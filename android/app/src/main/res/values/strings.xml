@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Dónde Tanqueo Ecuador</string>
+    <string name="title_activity_main">Dónde Tanqueo Ecuador</string>
+    <string name="package_name">ec.com.dondetanqueo.app</string>
+    <string name="custom_url_scheme">ec.com.dondetanqueo.app</string>
+</resources>

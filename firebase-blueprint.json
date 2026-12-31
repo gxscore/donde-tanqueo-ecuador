@@ -1,0 +1,328 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Perfil privado del usuario registrado (PII aislado estrictamente al propietario o administrador).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["citizen", "owner", "admin"] },
+        "verificationStatus": { "type": "string", "enum": ["none", "pending", "verified", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Registro confiable de administradores del sistema.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "Station": {
+      "title": "Station",
+      "description": "Estación de servicio real en Ecuador registrada por propietario, administrador o sincronización autorizada.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 80 },
+        "province": { "type": "string", "maxLength": 80 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "hours": { "type": "string", "maxLength": 160 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "googlePlaceId": { "type": "string", "maxLength": 200 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "source": {
+          "type": "string",
+          "enum": ["SOURCE_QIKSTARTS", "SOURCE_OFFICIAL", "SOURCE_STATION_OWNER", "SOURCE_CITIZEN_REPORT", "SOURCE_DEMO"]
+        },
+        "verified": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "brand", "address", "city", "province", "lat", "lng", "ownerUid", "source", "verified", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "StationBranch": {
+      "title": "StationBranch",
+      "description": "Sucursal o isla vinculada a una estación autorizada.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "managerEmail": { "type": "string", "maxLength": 180 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "stationId", "ownerUid", "name", "address", "active", "createdAt", "updatedAt"]
+    },
+    "Brand": {
+      "title": "Brand",
+      "description": "Marca comercial de combustibles registrada en Ecuador.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "name", "country"]
+    },
+    "Fuel": {
+      "title": "Fuel",
+      "description": "Catálogo de combustibles disponibles en Ecuador (Extra, Ecopaís, Súper, Diésel Premium).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40, "enum": ["extra", "ecopais", "super", "diesel_premium"] },
+        "name": { "type": "string", "maxLength": 60 },
+        "unit": { "type": "string", "maxLength": 20 },
+        "currency": { "type": "string", "maxLength": 10 }
+      },
+      "required": ["id", "name", "unit", "currency"]
+    },
+    "FuelPrice": {
+      "title": "FuelPrice",
+      "description": "Registro individual de precio por galón en USD para una estación específica con trazabilidad de fuente.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationName": { "type": "string", "maxLength": 160 },
+        "fuelType": { "type": "string", "enum": ["extra", "ecopais", "super", "diesel_premium"] },
+        "pricePerGallon": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD"] },
+        "source": {
+          "type": "string",
+          "enum": ["SOURCE_QIKSTARTS", "SOURCE_OFFICIAL", "SOURCE_STATION_OWNER", "SOURCE_CITIZEN_REPORT", "SOURCE_DEMO"]
+        },
+        "verified": { "type": "boolean" },
+        "moderationStatus": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "reportedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "stationId", "stationName", "fuelType", "pricePerGallon", "currency", "source", "verified", "moderationStatus", "reportedByUid", "createdAt", "updatedAt"]
+    },
+    "AvailabilityReport": {
+      "title": "AvailabilityReport",
+      "description": "Reporte de disponibilidad o agotamiento de combustible por estación.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationName": { "type": "string", "maxLength": 160 },
+        "fuelType": { "type": "string", "enum": ["extra", "ecopais", "super", "diesel_premium"] },
+        "status": { "type": "string", "enum": ["available", "low", "out_of_stock"] },
+        "source": {
+          "type": "string",
+          "enum": ["SOURCE_QIKSTARTS", "SOURCE_OFFICIAL", "SOURCE_STATION_OWNER", "SOURCE_CITIZEN_REPORT", "SOURCE_DEMO"]
+        },
+        "verified": { "type": "boolean" },
+        "moderationStatus": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "reportedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "stationId", "stationName", "fuelType", "status", "source", "verified", "moderationStatus", "reportedByUid", "createdAt"]
+    },
+    "QueueReport": {
+      "title": "QueueReport",
+      "description": "Reporte de estado de filas y tiempo estimado de espera en una estación.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationName": { "type": "string", "maxLength": 160 },
+        "queueLevel": { "type": "string", "enum": ["none", "short", "medium", "long"] },
+        "waitMinutes": { "type": "number" },
+        "source": {
+          "type": "string",
+          "enum": ["SOURCE_QIKSTARTS", "SOURCE_OFFICIAL", "SOURCE_STATION_OWNER", "SOURCE_CITIZEN_REPORT", "SOURCE_DEMO"]
+        },
+        "moderationStatus": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "reportedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "stationId", "stationName", "queueLevel", "waitMinutes", "source", "moderationStatus", "reportedByUid", "createdAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Estación favorita guardada por un usuario autenticado.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stationName": { "type": "string", "maxLength": 160 },
+        "city": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "stationId", "stationName", "city", "createdAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Vehículo guardado por el conductor autenticado para filtrar su combustible preferido.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 80 },
+        "fuelType": { "type": "string", "enum": ["extra", "ecopais", "super", "diesel_premium"] },
+        "tankGallons": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "label", "fuelType", "tankGallons", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notificaciones privadas de un usuario.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 300 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Bitácora administrativa de cambios críticos.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 100 },
+        "targetPath": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetPath", "summary", "createdAt"]
+    },
+    "ExternalSource": {
+      "title": "ExternalSource",
+      "description": "Configuración y estado de autorización de fuentes externas (ej. Qikstarts).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "referenceUrl": { "type": "string", "maxLength": 300 },
+        "status": {
+          "type": "string",
+          "enum": ["CONECTADO", "PENDIENTE DE CREDENCIALES", "PENDIENTE DE AUTORIZACIÓN", "ERROR DE CONEXIÓN", "SIN DATOS"]
+        },
+        "authorized": { "type": "boolean" },
+        "credentialsConfigured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "referenceUrl", "status", "authorized", "credentialsConfigured", "updatedAt"]
+    },
+    "SyncLog": {
+      "title": "SyncLog",
+      "description": "Historial de intentos de sincronización automática o manual.",
+      "type": "object",
+      "properties": {
+        "sourceId": { "type": "string", "maxLength": 80 },
+        "operation": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["success", "skipped", "error"] },
+        "message": { "type": "string", "maxLength": 300 },
+        "recordsAffected": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceId", "operation", "status", "message", "recordsAffected", "createdAt"]
+    },
+    "SyncError": {
+      "title": "SyncError",
+      "description": "Registro de errores de sincronización con integraciones externas.",
+      "type": "object",
+      "properties": {
+        "sourceId": { "type": "string", "maxLength": 80 },
+        "operation": { "type": "string", "maxLength": 80 },
+        "errorCode": { "type": "string", "maxLength": 80 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceId", "operation", "errorCode", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Perfiles privados de usuario con PII restringida."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Administradores confiables del sistema."
+    },
+    "/stations/{stationId}": {
+      "schema": { "$ref": "#/entities/Station" },
+      "description": "Estaciones de servicio en Ecuador."
+    },
+    "/station_branches/{branchId}": {
+      "schema": { "$ref": "#/entities/StationBranch" },
+      "description": "Sucursales vinculadas a estaciones de servicio."
+    },
+    "/brands/{brandId}": {
+      "schema": { "$ref": "#/entities/Brand" },
+      "description": "Marcas de combustible en Ecuador."
+    },
+    "/fuels/{fuelId}": {
+      "schema": { "$ref": "#/entities/Fuel" },
+      "description": "Catálogo de combustibles."
+    },
+    "/fuel_prices/{priceId}": {
+      "schema": { "$ref": "#/entities/FuelPrice" },
+      "description": "Precios por galón con trazabilidad y moderación."
+    },
+    "/availability_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AvailabilityReport" },
+      "description": "Reportes de disponibilidad de combustible."
+    },
+    "/queue_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/QueueReport" },
+      "description": "Reportes de estado de filas."
+    },
+    "/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "Estaciones favoritas por usuario."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Vehículos por usuario."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Notificaciones privadas."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Auditoría administrativa."
+    },
+    "/external_sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/ExternalSource" },
+      "description": "Estado de fuentes externas como Qikstarts."
+    },
+    "/sync_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SyncLog" },
+      "description": "Logs de sincronización."
+    },
+    "/sync_errors/{errorId}": {
+      "schema": { "$ref": "#/entities/SyncError" },
+      "description": "Errores de sincronización."
+    }
+  }
+}

@@ -1,0 +1,583 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Regla base de cierre por defecto (Global Safety Net)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===== Helpers globales =====
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'gabrielohardcore@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidSource(source) {
+      return source in [
+        'SOURCE_QIKSTARTS',
+        'SOURCE_OFFICIAL',
+        'SOURCE_STATION_OWNER',
+        'SOURCE_CITIZEN_REPORT',
+        'SOURCE_DEMO'
+      ];
+    }
+
+    function isValidFuelType(fuelType) {
+      return fuelType in ['extra', 'ecopais', 'super', 'diesel_premium'];
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ===== Validadores por entidad =====
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'verificationStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'verificationStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.role in ['citizen', 'owner', 'admin']
+        && data.verificationStatus in ['none', 'pending', 'verified', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmin(data, adminId) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid) && data.uid == adminId
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBrand(data, brandId) {
+      return data.keys().hasAll(['id', 'name', 'country'])
+        && data.keys().hasOnly(['id', 'name', 'country'])
+        && isValidId(data.id) && data.id == brandId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 40;
+    }
+
+    function isValidFuel(data, fuelId) {
+      return data.keys().hasAll(['id', 'name', 'unit', 'currency'])
+        && data.keys().hasOnly(['id', 'name', 'unit', 'currency'])
+        && isValidFuelType(data.id) && data.id == fuelId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && data.unit is string && data.unit.size() >= 2 && data.unit.size() <= 20
+        && data.currency == 'USD';
+    }
+
+    function isValidStation(data, stationId) {
+      return data.keys().hasAll(['id', 'name', 'brand', 'address', 'city', 'province', 'lat', 'lng', 'ownerUid', 'source', 'verified', 'verificationStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'brand', 'address', 'city', 'province', 'lat', 'lng', 'hours', 'photoUrl', 'googlePlaceId', 'ownerUid', 'source', 'verified', 'verificationStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == stationId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 240
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.province is string && data.province.size() >= 2 && data.province.size() <= 80
+        && data.lat is number && data.lat >= -5.5 && data.lat <= 2.0
+        && data.lng is number && data.lng >= -92.5 && data.lng <= -74.5
+        && isValidOptionalString(data, 'hours', 160)
+        && isValidOptionalString(data, 'photoUrl', 500)
+        && isValidOptionalString(data, 'googlePlaceId', 200)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && isValidSource(data.source)
+        && data.verified is bool
+        && data.verificationStatus in ['pending', 'verified', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStationBranch(data, branchId) {
+      return data.keys().hasAll(['id', 'stationId', 'ownerUid', 'name', 'address', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'stationId', 'ownerUid', 'name', 'address', 'managerEmail', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == branchId
+        && isValidId(data.stationId)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 240
+        && isValidOptionalString(data, 'managerEmail', 180)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFuelPrice(data, priceId) {
+      return data.keys().hasAll(['id', 'stationId', 'stationName', 'fuelType', 'pricePerGallon', 'currency', 'source', 'verified', 'moderationStatus', 'reportedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'stationId', 'stationName', 'fuelType', 'pricePerGallon', 'currency', 'source', 'verified', 'moderationStatus', 'reportedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == priceId
+        && isValidId(data.stationId)
+        && data.stationName is string && data.stationName.size() >= 2 && data.stationName.size() <= 160
+        && isValidFuelType(data.fuelType)
+        && data.pricePerGallon is number && data.pricePerGallon >= 0.5 && data.pricePerGallon <= 15.0
+        && data.currency == 'USD'
+        && isValidSource(data.source)
+        && data.verified is bool
+        && data.moderationStatus in ['approved', 'pending', 'rejected']
+        && data.reportedByUid is string && data.reportedByUid.size() >= 1 && data.reportedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAvailabilityReport(data, reportId) {
+      return data.keys().hasAll(['id', 'stationId', 'stationName', 'fuelType', 'status', 'source', 'verified', 'moderationStatus', 'reportedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'stationId', 'stationName', 'fuelType', 'status', 'source', 'verified', 'moderationStatus', 'note', 'reportedByUid', 'createdAt'])
+        && isValidId(data.id) && data.id == reportId
+        && isValidId(data.stationId)
+        && data.stationName is string && data.stationName.size() >= 2 && data.stationName.size() <= 160
+        && isValidFuelType(data.fuelType)
+        && data.status in ['available', 'low', 'out_of_stock']
+        && isValidSource(data.source)
+        && data.verified is bool
+        && data.moderationStatus in ['approved', 'pending', 'rejected']
+        && isValidOptionalString(data, 'note', 300)
+        && data.reportedByUid is string && data.reportedByUid.size() >= 1 && data.reportedByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidQueueReport(data, reportId) {
+      return data.keys().hasAll(['id', 'stationId', 'stationName', 'queueLevel', 'waitMinutes', 'source', 'moderationStatus', 'reportedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'stationId', 'stationName', 'queueLevel', 'waitMinutes', 'source', 'moderationStatus', 'note', 'reportedByUid', 'createdAt'])
+        && isValidId(data.id) && data.id == reportId
+        && isValidId(data.stationId)
+        && data.stationName is string && data.stationName.size() >= 2 && data.stationName.size() <= 160
+        && data.queueLevel in ['none', 'short', 'medium', 'long']
+        && data.waitMinutes is number && data.waitMinutes >= 0 && data.waitMinutes <= 360
+        && isValidSource(data.source)
+        && data.moderationStatus in ['approved', 'pending', 'rejected']
+        && isValidOptionalString(data, 'note', 300)
+        && data.reportedByUid is string && data.reportedByUid.size() >= 1 && data.reportedByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['userId', 'stationId', 'stationName', 'city', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'stationId', 'stationName', 'city', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.stationId)
+        && data.stationName is string && data.stationName.size() >= 2 && data.stationName.size() <= 160
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVehicle(data, vehicleId) {
+      return data.keys().hasAll(['id', 'userId', 'label', 'fuelType', 'tankGallons', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'label', 'fuelType', 'tankGallons', 'createdAt'])
+        && isValidId(data.id) && data.id == vehicleId
+        && isValidId(data.userId)
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 80
+        && isValidFuelType(data.fuelType)
+        && data.tankGallons is number && data.tankGallons >= 1 && data.tankGallons <= 150
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'title', 'body', 'read', 'createdAt'])
+        && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 300
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'action', 'targetPath', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'action', 'targetPath', 'summary', 'createdAt'])
+        && isValidId(data.actorUid)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 100
+        && data.targetPath is string && data.targetPath.size() >= 1 && data.targetPath.size() <= 200
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExternalSource(data, sourceId) {
+      return data.keys().hasAll(['id', 'name', 'referenceUrl', 'status', 'authorized', 'credentialsConfigured', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'referenceUrl', 'status', 'authorized', 'credentialsConfigured', 'updatedAt'])
+        && isValidId(data.id) && data.id == sourceId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.referenceUrl is string && data.referenceUrl.size() <= 300
+        && data.status in ['CONECTADO', 'PENDIENTE DE CREDENCIALES', 'PENDIENTE DE AUTORIZACIÓN', 'ERROR DE CONEXIÓN', 'SIN DATOS']
+        && data.authorized is bool
+        && data.credentialsConfigured is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncLog(data) {
+      return data.keys().hasAll(['sourceId', 'operation', 'status', 'message', 'recordsAffected', 'createdAt'])
+        && data.keys().hasOnly(['sourceId', 'operation', 'status', 'message', 'recordsAffected', 'createdAt'])
+        && isValidId(data.sourceId)
+        && data.operation is string && data.operation.size() >= 1 && data.operation.size() <= 80
+        && data.status in ['success', 'skipped', 'error']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 300
+        && data.recordsAffected is number && data.recordsAffected >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSyncError(data) {
+      return data.keys().hasAll(['sourceId', 'operation', 'errorCode', 'detail', 'createdAt'])
+        && data.keys().hasOnly(['sourceId', 'operation', 'errorCode', 'detail', 'createdAt'])
+        && isValidId(data.sourceId)
+        && data.operation is string && data.operation.size() >= 1 && data.operation.size() <= 80
+        && data.errorCode is string && data.errorCode.size() >= 1 && data.errorCode.size() <= 80
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // ===== Test connection check (sin datos sensibles) =====
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+
+    // ===== Users (PII aislado estrictamente) =====
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().role in ['citizen', 'owner']
+        && incoming().verificationStatus in ['none', 'pending'];
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'verificationStatus', 'updatedAt'])
+            && incoming().verificationStatus in ['none', 'pending']
+            && existing().role != 'admin'
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ===== Admins =====
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdmin(incoming(), adminId) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdmin(incoming(), adminId) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin();
+    }
+
+    // ===== Brands & Fuels (catálogos públicos) =====
+    match /brands/{brandId} {
+      allow get: if isValidId(brandId);
+      allow list: if resource.data.country == 'EC';
+      allow create, update: if isAdmin() && isValidId(brandId) && isValidBrand(incoming(), brandId);
+      allow delete: if isAdmin();
+    }
+
+    match /fuels/{fuelId} {
+      allow get: if isValidId(fuelId);
+      allow list: if resource.data.currency == 'USD';
+      allow create, update: if isAdmin() && isValidId(fuelId) && isValidFuel(incoming(), fuelId);
+      allow delete: if isAdmin();
+    }
+
+    // ===== Stations =====
+    match /stations/{stationId} {
+      allow get: if isValidId(stationId)
+        && (existing().verified == true || isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if resource.data.verified == true
+        || isAdmin()
+        || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(stationId)
+        && isValidStation(incoming(), stationId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().ownerUid == request.auth.uid
+            && incoming().verified == false
+            && incoming().verificationStatus == 'pending'
+            && incoming().source == 'SOURCE_STATION_OWNER'
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(stationId)
+        && isValidStation(incoming(), stationId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'brand', 'address', 'city', 'province', 'hours', 'photoUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ===== Station Branches =====
+    match /station_branches/{branchId} {
+      allow get: if isValidId(branchId) && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(branchId)
+        && isValidStationBranch(incoming(), branchId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/stations/$(incoming().stationId))
+        && (
+          isAdmin()
+          || (
+            incoming().ownerUid == request.auth.uid
+            && get(/databases/$(database)/documents/stations/$(incoming().stationId)).data.ownerUid == request.auth.uid
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(branchId)
+        && isValidStationBranch(incoming(), branchId)
+        && incoming().id == existing().id
+        && incoming().stationId == existing().stationId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'managerEmail', 'active', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+    }
+
+    // ===== Fuel Prices =====
+    match /fuel_prices/{priceId} {
+      allow get: if isValidId(priceId)
+        && (existing().moderationStatus == 'approved' || isAdmin() || (isSignedIn() && existing().reportedByUid == request.auth.uid));
+      allow list: if resource.data.moderationStatus == 'approved'
+        || isAdmin()
+        || (isSignedIn() && resource.data.reportedByUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(priceId)
+        && isValidFuelPrice(incoming(), priceId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().reportedByUid == request.auth.uid
+        && (
+          isAdmin()
+          || (
+            incoming().source == 'SOURCE_STATION_OWNER'
+            && incoming().verified == false
+            && incoming().moderationStatus == 'approved'
+            && exists(/databases/$(database)/documents/stations/$(incoming().stationId))
+            && get(/databases/$(database)/documents/stations/$(incoming().stationId)).data.ownerUid == request.auth.uid
+          )
+          || (
+            incoming().source == 'SOURCE_CITIZEN_REPORT'
+            && incoming().verified == false
+            && incoming().moderationStatus == 'pending'
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(priceId)
+        && isValidFuelPrice(incoming(), priceId)
+        && incoming().id == existing().id
+        && incoming().reportedByUid == existing().reportedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ===== Availability Reports =====
+    match /availability_reports/{reportId} {
+      allow get: if isValidId(reportId)
+        && (existing().moderationStatus == 'approved' || isAdmin() || (isSignedIn() && existing().reportedByUid == request.auth.uid));
+      allow list: if resource.data.moderationStatus == 'approved'
+        || isAdmin()
+        || (isSignedIn() && resource.data.reportedByUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidAvailabilityReport(incoming(), reportId)
+        && incoming().createdAt == request.time
+        && incoming().reportedByUid == request.auth.uid
+        && (
+          isAdmin()
+          || (
+            incoming().source == 'SOURCE_STATION_OWNER'
+            && incoming().verified == false
+            && incoming().moderationStatus == 'approved'
+            && exists(/databases/$(database)/documents/stations/$(incoming().stationId))
+            && get(/databases/$(database)/documents/stations/$(incoming().stationId)).data.ownerUid == request.auth.uid
+          )
+          || (
+            incoming().source == 'SOURCE_CITIZEN_REPORT'
+            && incoming().verified == false
+            && incoming().moderationStatus == 'pending'
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidAvailabilityReport(incoming(), reportId)
+        && incoming().id == existing().id
+        && incoming().reportedByUid == existing().reportedByUid
+        && incoming().createdAt == existing().createdAt
+        && isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ===== Queue Reports =====
+    match /queue_reports/{reportId} {
+      allow get: if isValidId(reportId)
+        && (existing().moderationStatus == 'approved' || isAdmin() || (isSignedIn() && existing().reportedByUid == request.auth.uid));
+      allow list: if resource.data.moderationStatus == 'approved'
+        || isAdmin()
+        || (isSignedIn() && resource.data.reportedByUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidQueueReport(incoming(), reportId)
+        && incoming().createdAt == request.time
+        && incoming().reportedByUid == request.auth.uid
+        && (
+          isAdmin()
+          || (
+            incoming().source == 'SOURCE_STATION_OWNER'
+            && incoming().moderationStatus == 'approved'
+            && exists(/databases/$(database)/documents/stations/$(incoming().stationId))
+            && get(/databases/$(database)/documents/stations/$(incoming().stationId)).data.ownerUid == request.auth.uid
+          )
+          || (
+            incoming().source == 'SOURCE_CITIZEN_REPORT'
+            && incoming().moderationStatus == 'pending'
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidQueueReport(incoming(), reportId)
+        && incoming().id == existing().id
+        && incoming().reportedByUid == existing().reportedByUid
+        && incoming().createdAt == existing().createdAt
+        && isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ===== Favorites =====
+    match /favorites/{favoriteId} {
+      allow get: if isValidId(favoriteId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(favoriteId)
+        && isValidFavorite(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(favoriteId) && existing().userId == request.auth.uid;
+    }
+
+    // ===== Vehicles =====
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(vehicleId)
+        && isValidVehicle(incoming(), vehicleId)
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(vehicleId)
+        && isValidVehicle(incoming(), vehicleId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'fuelType', 'tankGallons']);
+      allow delete: if isSignedIn() && isValidId(vehicleId) && existing().userId == request.auth.uid;
+    }
+
+    // ===== Notifications =====
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isAdmin() && isValidId(notificationId) && isValidNotification(incoming()) && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && incoming().read is bool;
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+    }
+
+    // ===== Audit Logs (admin only) =====
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ===== External Sources (status sin credenciales) =====
+    match /external_sources/{sourceId} {
+      allow get: if isValidId(sourceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(sourceId)
+        && isValidExternalSource(incoming(), sourceId)
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ===== Sync Logs & Sync Errors (admin only) =====
+    match /sync_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidSyncLog(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /sync_errors/{errorId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(errorId) && isValidSyncError(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

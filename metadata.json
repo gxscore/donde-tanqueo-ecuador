@@ -1,0 +1,6 @@
+{
+  "name": "Dónde Tanqueo Ecuador",
+  "description": "Plataforma nacional para consultar gasolineras, precios por galón, disponibilidad y filas en Ecuador con mapas reales, reportes ciudadanos, portal de propietarios, panel de integraciones Qikstarts y asistente con IA.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
