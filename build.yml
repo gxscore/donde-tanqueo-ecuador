@@ -20,16 +20,26 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android SDK
+      - name: Configurar Android
         uses: android-actions/setup-android@v3
+        with:
+          packages: ''
 
-      - name: Aceptar licencias Android
+      - name: Aceptar licencias
         run: yes | sdkmanager --licenses
 
-      - name: Instalar herramientas Android
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Instalar SDK
+        run: |
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
 
-      - name: Dar permisos
+      - name: Revisar proyecto
+        run: |
+          ls -la
+          find . -maxdepth 3 -name "gradlew" -o -name "settings.gradle" -o -name "settings.gradle.kts"
+
+      - name: Preparar Gradle
         run: chmod +x gradlew
 
       - name: Compilar APK
