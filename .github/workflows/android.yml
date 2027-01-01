@@ -40,7 +40,7 @@ jobs:
           sdkmanager "build-tools;35.0.0"
 
       - name: Instalar dependencias Android
-        run: sdkmanager "platforms;android-37"
+        run: sdkmanager "platforms;android-35"
 
       - name: Instalar dependencias web
         run: npm ci
