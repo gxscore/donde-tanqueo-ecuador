@@ -1,5 +1,5 @@
 
-name: Compilar APK Android
+name: Generar APK Android
 
 on:
   workflow_dispatch:
@@ -20,14 +20,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Aceptar licencias Android
+        run: yes | sdkmanager --licenses
+
+      - name: Instalar herramientas Android
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
       - name: Dar permisos
         run: chmod +x gradlew
 
       - name: Compilar APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Mi-APK
+          name: APK-Android
           path: app/build/outputs/apk/debug/*.apk
