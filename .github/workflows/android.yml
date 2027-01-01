@@ -12,11 +12,13 @@ jobs:
       - name: Descargar proyecto
         uses: actions/checkout@v4
 
-      - name: Instalar Node.js
+ 
+      - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          node-version: '24'
+          cache: 'npm'
+
 
       - name: Instalar Java
         uses: actions/setup-java@v4
